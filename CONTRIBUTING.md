@@ -2,7 +2,7 @@
 
 Thank you for helping improve Intel® Inference Toolkit. This repository is installed and
 operated by [Toolkit Manager](https://github.com/intel/toolkit-manager), so test a change
-the way users run it: from a Toolkit Manager checkout whose `ext/enterprise.ai-inference/`
+the way users run it: from a Toolkit Manager checkout whose `ext/inference-toolkit/`
 holds your branch.
 
 Before you open a pull request:

@@ -137,6 +137,41 @@ def test_hf_token_only_on_stdin(kubectl, monkeypatch):
     assert any(stdin == "hf_secret" for _, stdin in kubectl)
 
 
+@pytest.mark.parametrize("argv, gated, token, served", [
+    (("llama-3-2-3b",), True, "hf_secret", True),       # gated on IIM: its launcher needs the token
+    (("qwen3-0-6b",), False, "hf_secret", False),       # not gated: the token stays out of the pod
+    (("llama-3-2-3b",), True, "", False),
+    (("llama-3-2-3b", "--server", "vllm"), True, "hf_secret", False),
+])
+def test_hf_token_only_in_gated_iim_serving_pods(monkeypatch, argv, gated, token, served):
+    monkeypatch.setenv("HF_TOKEN", token)
+    _, doc = _render(monkeypatch, *argv, gated=gated)
+    envs = [e for c in doc["spec"]["template"]["containers"] for e in c.get("env") or [] if e["name"] == "HF_TOKEN"]
+    assert envs == ([{"name": "HF_TOKEN", "valueFrom": {"secretKeyRef": {"name": "hf-token", "key": "token"}}}]
+                    if served else [])
+    assert "hf_secret" not in json.dumps(doc)
+
+
+def test_openvino_keeps_the_token_ungated(monkeypatch):  # OVMS downloads inside its pod
+    monkeypatch.setenv("HF_TOKEN", "hf_secret")
+    _, doc = _render(monkeypatch, "qwen3-5-2b-ovms")
+    assert '"name": "HF_TOKEN"' in json.dumps(doc) and "hf_secret" not in json.dumps(doc)
+
+
+@pytest.mark.parametrize("runtime, info, token, gated", [
+    ("intel-inference-microservices", {"gated": "manual"}, "hf_secret", True),
+    ("intel-inference-microservices", {"gated": False}, "hf_secret", False),
+    ("intel-inference-microservices", {}, "hf_secret", False),         # Hub unreachable
+    ("intel-inference-microservices", {"gated": "manual"}, "", False),
+    ("vllm", {"gated": "manual"}, "hf_secret", False),
+])
+def test_iim_gated_from_the_hub(monkeypatch, runtime, info, token, gated):
+    monkeypatch.setenv("HF_TOKEN", token)
+    monkeypatch.setattr(cli, "hf_model_info", lambda repo, proxy, blobs=True, token=None: info)
+    m = Model(name="m", namespace="n", model_id="org/m", runtime=runtime)
+    assert cli._iim_gated(m, Catalog(cli.MM_DIR / "models.yaml")) is gated
+
+
 def test_litellm_key_only_on_stdin(kubectl, monkeypatch):
     monkeypatch.setattr(routing, "_litellm_key", lambda: "sk-master")
     routing._litellm("GET", "http://litellm/model/info")
@@ -197,6 +232,50 @@ def test_one_reconciler_per_model(monkeypatch, tmp_path):
     assert len(held) == 1
     os.close(held[0])
     assert cli._spawn_reconciler(m, 5)[1]  # lock released once the reconciler exits
+
+
+@pytest.mark.parametrize("retire", [False, True])
+def test_retired_reconciler_does_not_register(monkeypatch, tmp_path, retire):
+    held, registered = [], []
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda *a, stdout, **k: held.append(os.dup(stdout.fileno())))
+    monkeypatch.setenv("MM_RECONCILE_LOG_DIR", str(tmp_path))
+    m = Model(name="m", namespace="n", kind="LLMInferenceService")
+    assert cli._spawn_reconciler(m, 5)[1]
+    monkeypatch.setattr(cli.sys, "stdout", os.fdopen(held[0], "w"))  # the reconciler's stdout is its log
+    monkeypatch.setattr(cli, "workload_ready", lambda _: "True")
+    monkeypatch.setattr(cli, "on_ready", registered.append)
+
+    def reconciler():  # its next look, then it exits and releases the lock
+        cli.reconcile(cli.parse_args(["_reconcile", "m", "n", "LLMInferenceService"]), "")
+        cli.sys.stdout.close()
+
+    if retire:  # a --wait deploy or undeploy of m waits for it
+        monkeypatch.setattr(cli.time, "sleep", lambda _: reconciler())
+        cli._retire_reconciler(m)
+        assert not (tmp_path / "model-manager-reconcile-m.log").exists()
+    else:
+        reconciler()
+    assert len(registered) == (0 if retire else 1)
+
+
+def test_retire_waits_for_a_registering_reconciler(monkeypatch, tmp_path):
+    held, order = [], []
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda *a, stdout, **k: held.append(os.dup(stdout.fileno())))
+    monkeypatch.setenv("MM_RECONCILE_LOG_DIR", str(tmp_path))
+    m = Model(name="m", namespace="n", kind="LLMInferenceService")
+    assert cli._spawn_reconciler(m, 5)[1]
+    # already in on_ready: it registers, then exits
+    monkeypatch.setattr(cli.time, "sleep", lambda _: held and (order.append("registered"), os.close(held.pop())))
+    cli._retire_reconciler(m)
+    order.append("retired")
+    assert order == ["registered", "retired"]
+
+
+def test_retire_keeps_a_finished_reconcilers_log(monkeypatch, tmp_path):
+    monkeypatch.setenv("MM_RECONCILE_LOG_DIR", str(tmp_path))
+    (tmp_path / "model-manager-reconcile-m.log").write_text("done\n")  # no reconciler holds its lock
+    cli._retire_reconciler(Model(name="m", namespace="n"))
+    assert (tmp_path / "model-manager-reconcile-m.log").exists()
 
 
 def test_proxy_precedence(monkeypatch, tmp_path):
@@ -357,7 +436,7 @@ def test_litellm_called_directly_in_a_pod(monkeypatch):
 
 
 RT = {"vllm": {}, "ovms": {"container": {"command": ["/ovms/bin/ovms"]}},
-      "iims": {"container": {"command": ["python3"], "args_env": "INFERENCE_ENGINE_ARGS"}},
+      "intel-inference-microservices": {"container": {"command": ["python3"], "args_env": "INFERENCE_ENGINE_ARGS"}},
       "vllm-cuda": {}, "vllm-xpu": {"container": {"command": ["python3"], "chat_template": True}}}
 
 
@@ -365,7 +444,7 @@ RT = {"vllm": {}, "ovms": {"container": {"command": ["/ovms/bin/ovms"]}},
     ("llm", "vllm", "openai/m", None),
     ("embed", "vllm", "hosted_vllm/m", "embedding"),
     ("rerank", "vllm", "hosted_vllm/m", "rerank"),
-    ("rerank", "iims", "hosted_vllm/m", "rerank"),   # the IIM launcher serves vLLM's API
+    ("rerank", "intel-inference-microservices", "hosted_vllm/m", "rerank"),   # the Intel Inference Microservices launcher serves vLLM's API
     ("embed", "vllm-cuda", "hosted_vllm/m", "embedding"),
     ("rerank", "vllm-cuda", "hosted_vllm/m", "rerank"),
     ("embed", "vllm-xpu", "hosted_vllm/m", "embedding"),
@@ -386,6 +465,19 @@ def test_litellm_register_payload(monkeypatch, category, runtime, provider_model
     assert url == "http://litellm/model/new"
     assert payload["litellm_params"]["model"] == provider_model
     assert payload.get("model_info") == ({"mode": mode} if mode else None)
+
+
+def test_litellm_register_rereads_instead_of_adding_twice(monkeypatch):
+    sent, listed = [], iter([[], [], ["id"]])  # a proxy worker that has not picked the new entry up yet
+    monkeypatch.setattr(routing, "litellm_enabled", lambda: True)
+    monkeypatch.setattr(routing, "_litellm_base", lambda: "http://litellm")
+    monkeypatch.setattr(routing, "litellm_deregister", lambda name: None)
+    monkeypatch.setattr(routing, "_internal_url", lambda m: "http://backend/v1")
+    monkeypatch.setattr(routing, "_litellm_ids", lambda name, base: next(listed))
+    monkeypatch.setattr(routing, "_litellm", lambda method, url, payload=None: sent.append(url) or "{}")
+    monkeypatch.setattr(routing.time, "sleep", lambda _: None)
+    routing.litellm_register(Model(name="m", namespace="n", category="llm", runtime="vllm", rt=RT["vllm"]))
+    assert sent == ["http://litellm/model/new"]
 
 
 FIXTURE_CATALOG = Path(__file__).resolve().parent / "fixtures" / "models.yaml"
@@ -699,7 +791,7 @@ def test_router_ip_node_fallback_needs_host_network(monkeypatch, host_network, w
 
 # ── Autoscaling (KEDA) ────────────────────────────────────────────────────────
 
-def _render(monkeypatch, *argv, catalog=None):
+def _render(monkeypatch, *argv, catalog=None, gated=False):
     import yaml
     from core import renderer
     monkeypatch.setenv("MM_PLATFORM", "kubernetes")
@@ -708,6 +800,7 @@ def _render(monkeypatch, *argv, catalog=None):
     cat = Catalog(catalog or cli.MM_DIR / "models.yaml")
     m = config.resolve(cat, o.positional[1] if len(o.positional) > 1 else "", o)
     config.resolve_autoscaling(m, o)
+    m.gated = gated
     return m, yaml.safe_load(renderer.manifest(m, cat, o, {}, m.cpu, []))
 
 
@@ -923,7 +1016,7 @@ def test_vllm_keeps_kserves_container(monkeypatch):
 
 
 def test_iim_launcher_takes_vllm_args_as_json(monkeypatch):
-    # The IIM launcher's `serve` takes no CLI args: they reach vLLM through INFERENCE_ENGINE_ARGS.
+    # The Intel Inference Microservices launcher's `serve` takes no CLI args: they reach vLLM through INFERENCE_ENGINE_ARGS.
     m, _ = _render(monkeypatch, "iim-qwen3-4b")
     cat = Catalog(cli.MM_DIR / "models.yaml")
     doc = yaml.safe_load(renderer.manifest(m, cat, cli.parse_args(["deploy", "iim-qwen3-4b"]), {}, m.cpu,
@@ -962,7 +1055,7 @@ def test_iim_profile_only_where_the_launcher_runs(monkeypatch):
 
 
 def test_iim_on_openshift_runs_kserves_vllm_command(monkeypatch):
-    # OpenShift AI's template starts vLLM itself; the IIM image ships vLLM, so the launcher is skipped there.
+    # OpenShift AI's template starts vLLM itself; the Intel Inference Microservices image ships vLLM, so the launcher is skipped there.
     monkeypatch.setattr(config.platform, "is_openshift", lambda: True)
     monkeypatch.setattr(renderer.platform, "is_openshift", lambda: True)
     monkeypatch.setattr(renderer.platform, "adapt_llmisvc", lambda manifest: manifest)
@@ -970,16 +1063,16 @@ def test_iim_on_openshift_runs_kserves_vllm_command(monkeypatch):
     main = _main(doc)
     assert m.container == {} and m.serves_vllm and "command" not in main
     assert m.run_as_user == "1001"                          # still the image's user: the download job writes as it
-    assert main["image"] == "docker.io/intel/inference-xeon-qwen-qwen3-4b:0.1.0"
+    assert main["image"] == "docker.io/intel/inference-xeon-qwen-qwen3-4b:0.2.0"
     assert {"--served-model-name", "--enable-auto-tool-choice", "--max-model-len"} <= set(main["args"])
 
 
 def test_server_override_uses_the_selected_runtimes_image(monkeypatch):
-    # An IIM model's own image belongs to iims; --server vllm takes that runtime's image and version.
+    # An Intel Inference Microservices model's own image belongs to intel-inference-microservices; --server vllm takes that runtime's image and version.
     m, doc = _render(monkeypatch, "iim-qwen3-4b", "--server", "vllm", "--server-version", "0.28.0")
     assert m.image == "docker.io/vllm/vllm-openai-cpu:v0.28.0" and "command" not in _main(doc)
     m, _ = _render(monkeypatch, "iim-qwen3-4b")
-    assert m.image == "docker.io/intel/inference-xeon-qwen-qwen3-4b:0.1.0"
+    assert m.image == "docker.io/intel/inference-xeon-qwen-qwen3-4b:0.2.0"
 
 
 def test_explicit_default_server_keeps_the_models_image(tmp_path):
@@ -1010,9 +1103,9 @@ def test_launcher_args_env_cannot_be_overridden(monkeypatch):
 
 
 def test_args_json_rejects_positional_args():
-    m = Model(name="m", namespace="ns", runtime="iims")
+    m = Model(name="m", namespace="ns", runtime="intel-inference-microservices")
     assert json.loads(renderer.args_json(m, ["--a", "1", "--b", "--c=x"])) == {"a": "1", "b": True, "c": "x"}
-    # Multi-value options (nargs="+") become a list, which the IIM launcher expands to `--flag v1 v2`.
+    # Multi-value options (nargs="+") become a list, which the Intel Inference Microservices launcher expands to `--flag v1 v2`.
     assert json.loads(renderer.args_json(m, ["--lora-modules", "a=x", "b=y", "--max-num-seqs", "8"])) == {
         "lora-modules": ["a=x", "b=y"], "max-num-seqs": "8"}
     assert json.loads(renderer.args_json(m, ["--k", "1", "--k", "2"])) == {"k": "2"}        # last wins
@@ -1049,7 +1142,7 @@ def test_files_belong_to_the_serving_user(monkeypatch):
     monkeypatch.setenv("MM_PLATFORM", "kubernetes")  # platform detection elsewhere writes it to os.environ
     cat = Catalog(cli.MM_DIR / "models.yaml")
     assert config.resolve(cat, "qwen3-5-2b-ovms", cli.Options()).run_as_user == "5000"
-    assert config.resolve(cat, "qwen3-0-6b", cli.Options()).run_as_user == "1001"  # iims: the image's user
+    assert config.resolve(cat, "qwen3-0-6b", cli.Options()).run_as_user == "1001"  # intel-inference-microservices: the image's user
     assert config.resolve(cat, "qwen3-0-6b", cli.parse_args(["deploy", "qwen3-0-6b", "--server", "vllm"])
                           ).run_as_user == "1000"
 
@@ -1882,10 +1975,53 @@ def test_space_check_runs_only_before_a_download_and_counts_reusable_bytes(tmp_p
                                         ["toolkit_manager.sh", "es_auto_installer.sh"]])
 def test_repo_root_found_by_either_installer_name(monkeypatch, tmp_path, installers):
     """A checkout is recognised by toolkit_manager.sh, its former name es_auto_installer.sh, or both."""
-    mm_dir = tmp_path / "checkout/ext/enterprise.ai-inference/model_manager"
+    mm_dir = tmp_path / "checkout/ext/inference-toolkit/model_manager"
     mm_dir.mkdir(parents=True)
     for installer in installers:
         (tmp_path / "checkout" / installer).write_text("#!/bin/bash\n")
     monkeypatch.setattr(config, "MM_DIR", mm_dir)
     monkeypatch.delenv("MM_GLOBAL_CONFIG_SEARCH", raising=False)
     assert config._repo_roots()[0] == tmp_path / "checkout"
+
+
+@pytest.mark.parametrize("shipped, env_copy, want", [
+    (True, False, "ext/any-name/config.yaml"),
+    (True, True, "env/local/config.inference.yaml"),  # the environment's copy wins
+    (False, False, None),
+])
+def test_inference_config_falls_back_to_shipped(monkeypatch, tmp_path, shipped, env_copy, want):
+    """Without MM_INFERENCE_CONFIG, the env copy wins, else this repo's config.yaml, whatever ext/ named it."""
+    root = tmp_path / "checkout"
+    mm_dir = root / "ext/any-name/model_manager"
+    mm_dir.mkdir(parents=True)
+    (root / "toolkit_manager.sh").write_text("#!/bin/bash\n")
+    if shipped:
+        (mm_dir.parent / "config.yaml").write_text("auth_type: jwt\n")
+    if env_copy:
+        (root / "env/local").mkdir(parents=True)
+        (root / "env/local/config.inference.yaml").write_text("auth_type: jwt\n")
+    monkeypatch.setattr(config, "MM_DIR", mm_dir)
+    monkeypatch.delenv("MM_INFERENCE_CONFIG", raising=False)
+    monkeypatch.delenv("MM_GLOBAL_CONFIG_SEARCH", raising=False)
+    assert config.inference_config() == (root / want if want else None)
+
+
+def test_legacy_iims_runtime_name_still_resolves(tmp_path, monkeypatch, capsys):
+    # A catalog seeded before the rename keeps working: iims maps to intel-inference-microservices.
+    monkeypatch.setenv("MM_PLATFORM", "kubernetes")
+    catalog = tmp_path / "models.yaml"
+    catalog.write_text("defaults: {runtime: iims}\n"
+                       "runtimes:\n  iims: {image: \"docker.io/intel/inference-xeon-base:0.2.0\"}\n"
+                       "models:\n  - {name: m, model_id: org/m, category: llm}\n")
+    config.runtime_alias.cache_clear()
+    cat = Catalog(catalog)
+    m = config.resolve(cat, "m", cli.Options())
+    assert m.runtime == "intel-inference-microservices"
+    rt = cat.runtime_config(m.runtime)
+    assert rt["image"] == "docker.io/intel/inference-xeon-base:0.2.0"          # the legacy overlay
+    assert rt["container"]["args_env"] == "INFERENCE_ENGINE_ARGS"               # the renamed runtime's values.yaml
+    assert config.resolve(cat, "m", cli.parse_args(["deploy", "m", "--server", "iims"])).runtime == m.runtime
+    hf = config.resolve(Catalog(cli.MM_DIR / "models.yaml"), "x",
+                        cli.parse_args(["deploy", "--hfid", "org/x", "--server", "iims"]))
+    assert hf.runtime == "intel-inference-microservices"                       # --hfid takes the alias too
+    assert "is now 'intel-inference-microservices'" in capsys.readouterr().err

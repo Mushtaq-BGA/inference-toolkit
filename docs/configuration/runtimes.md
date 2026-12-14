@@ -9,7 +9,7 @@ per model in the catalog, or at deploy time with `--server <name>` (alias `--run
 
 | Runtime | Use case | Key optimizations |
 |---------|----------|-------------------|
-| **Intel® Inference Microservices (IIMs)** (`iims`, the default) | LLMs, VLMs, embedding, reranking | Intel® Inference Microservices images: Intel-validated vLLM profiles per model |
+| **Intel® Inference Microservices** (`intel-inference-microservices`, the default) | LLMs, VLMs, embedding, reranking | Intel® Inference Microservices images: Intel-validated vLLM profiles per model |
 | **vLLM** (`vllm`, CPU) | LLMs, VLMs, embedding, reranking | Upstream vLLM CPU images; NUMA auto-bind, AMX kernels, prefix caching, chunked prefill |
 | **vLLM on NVIDIA GPU** (`vllm-cuda`) | LLMs, VLMs | GPU tensor parallelism |
 | **vLLM on Intel® Arc™ Pro B-Series GPUs** (`vllm-xpu`) | LLMs | Intel XPU build of vLLM, non-root |
@@ -48,19 +48,19 @@ Version selection, highest precedence first:
 --server-version   >   the model's version (servers default, or server_version)   >   the runtime's default_version
 ```
 
-## Intel® Inference Microservices (IIMs)
+## Intel® Inference Microservices
 
 The default runtime. It runs the [Intel® Inference Microservices](https://hub.docker.com/u/intel)
 launcher (`python3 -m inference_runtime.cli serve`), which picks a tuned vLLM profile for
-the model and then starts vLLM. Catalog models with their own IIM image set it with
-`image:` (e.g. `intel/inference-xeon-qwen-qwen3-4b:0.1.0`) and get that model's Intel profile.
-Every other model runs on the base image `intel/inference-xeon-base:0.1.0` with its
+the model and then starts vLLM. Catalog models with their own Intel® Inference Microservices image set it with
+`image:` (e.g. `intel/inference-xeon-qwen-qwen3-4b:0.2.0`) and get that model's Intel profile.
+Every other model runs on the base image `intel/inference-xeon-base:0.2.0` with its
 generic bf16 profile.
 
 ```yaml
 runtimes:
-  iims:
-    image: "docker.io/intel/inference-xeon-base:0.1.0"
+  intel-inference-microservices:
+    image: "docker.io/intel/inference-xeon-base:0.2.0"
     categories:
       llm:    { args: [--max-model-len, auto], defaults: { cpu: 8,  memory: "32Gi", kv_cache_gb: 16 } }
       vlm:    { args: [--max-model-len, auto], defaults: { cpu: 16, memory: "48Gi", kv_cache_gb: 16 } }
@@ -69,7 +69,7 @@ runtimes:
 ```
 
 The launcher takes no command-line arguments. The plumbing in
-`model_manager/runtimes/iims/values.yaml` sets `container.args_env: INFERENCE_ENGINE_ARGS`, so
+`model_manager/runtimes/intel-inference-microservices/values.yaml` sets `container.args_env: INFERENCE_ENGINE_ARGS`, so
 the vLLM args (category, model and `--arg`) reach it as one JSON object and are applied
 after the profile. `INFERENCE_MODEL_ID` is set from `model_id`, the weights are read from
 `/mnt/models`, and `HF_HUB_OFFLINE=1` keeps the launcher off the Hub. Memory is
@@ -79,13 +79,11 @@ its threads inside the cores the NRI balloon gives the pod.
 **Profile per tensor parallel size.** Each image ships a profile per TP (1, 2, 4), and the
 launcher picks the TP1 one unless told otherwise. With `--tp 2` or `--tp 4`, model-manager sets
 `INFERENCE_PROFILE_ID` to `vllm-xeon-bf16-tp2` or `-tp4` (`profile.ids` in
-`runtimes/iims/values.yaml`), so vLLM runs that TP's tuned settings. Other sizes keep the
+`runtimes/intel-inference-microservices/values.yaml`), so vLLM runs that TP's tuned settings. Other sizes keep the
 launcher's choice, with a warning; `env: { INFERENCE_PROFILE_ID: ... }` on a model picks one by hand.
 
 > [!NOTE]
-> Known limits of the 0.1.0 images (vLLM 0.26): `whisper-small` fails its first
-> transcription (`pin_memory=True requires a CUDA or other accelerator backend`), so the
-> catalog serves it on the vLLM runtime (0.28.0). Gated repos (Llama) need `HF_TOKEN`.
+> The 0.2.0 images run vLLM 0.33.0. Gated repos (Llama) need `HF_TOKEN`.
 
 ## vLLM
 
@@ -98,15 +96,11 @@ runtimes:
     default_version: "0.28.0"
     env: { ... }                 # applied to every vLLM pod
     versions:
-      "0.33.0":                  # its KV check counts page cache as used: large models can fail
-        image: "docker.io/vllm/vllm-openai-cpu:v0.33.0"
-      "0.24.0":
-        image: "docker.io/vllm/vllm-openai-cpu:v0.24.0"
-      "0.28.0":
+      "0.28.0":                  # the default
         image: "docker.io/vllm/vllm-openai-cpu:v0.28.0"
-      "0.33.0":                  # opt-in only (--server-version 0.33.0), not yet validated
+      "0.33.0":                  # opt-in: its KV check counts page cache as used, large models can fail
         image: "docker.io/vllm/vllm-openai-cpu:v0.33.0"
-      "0.19.1":
+      "0.19.1":                  # opt-in, compatibility only: vLLM advisories fixed in 0.31+
         image: "docker.io/vllm/vllm-openai-cpu:v0.19.1"
         # optional env:/args: DELTAS on top of the common env and category args
     categories:
@@ -137,7 +131,7 @@ when an LLM already runs on that node. So they set it too, from `kv_cache_gb: 16
 
 Env values in the runtime, category, version and model layers can use two placeholders, which
 are filled in when the manifest is rendered: `${KV_CACHE_GB}` (the category's `kv_cache_gb`) and
-`${MODEL_ID}` (the model's Hugging Face `model_id`; the `iims` runtime uses it for
+`${MODEL_ID}` (the model's Hugging Face `model_id`; the `intel-inference-microservices` runtime uses it for
 `INFERENCE_MODEL_ID`).
 
 ### Plumbing
@@ -293,7 +287,7 @@ The runtime's `kind` decides what `model-manager` creates:
 
 | Runtime | Object | Template |
 |---|---|---|
-| `iims`, `vllm`, `vllm-cuda`, `vllm-xpu` | `LLMInferenceService` | `model_manager/templates/llm-inference-service.yaml` (IIMs with the runtime's `container`) |
+| `intel-inference-microservices`, `vllm`, `vllm-cuda`, `vllm-xpu` | `LLMInferenceService` | `model_manager/templates/llm-inference-service.yaml` (Intel® Inference Microservices with the runtime's `container`) |
 | `openvino` | `LLMInferenceService` | the same template, with the runtime's `container` |
 | A runtime with `kind: InferenceService` | `InferenceService` | `model_manager/templates/inference-service.yaml`, with the `ClusterServingRuntime` under `model_manager/runtimes/<name>/` |
 

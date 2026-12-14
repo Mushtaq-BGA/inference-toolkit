@@ -2,7 +2,7 @@
 # Copyright (C) 2025-2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
-# Ext Component Registry — enterprise.ai-inference
+# Ext Component Registry — inference-toolkit
 # =============================================================================
 # Auto-discovered and merged into the core registry at preflight
 # (playbooks/includes/preflight.yaml). Rendered via lookup('template'), so the
@@ -49,11 +49,11 @@ components:
     enabled: "{{ ((auth_type | default('jwt')) == 'litellm_vkey' or (litellm_enabled | default(false) | bool)) and (langfuse_enabled | default(true) | bool) }}"
     depends_on: [litellm, postgresql]
 
-  # teardown both: its own teardown also removes models deployed later from
-  # Headlamp, which carry no ownership labels.
+  # Its own teardown runs first: models deployed later (model-manager, Headlamp) carry
+  # no ownership labels and keep the labelled model-store PVC in use.
   - name: llm_services
     layer: inference
-    teardown: both
+    teardown_tasks: teardown.yaml
     enabled: "{{ kserve_enabled | default(true) | bool }}"
     depends_on: [kserve]
 

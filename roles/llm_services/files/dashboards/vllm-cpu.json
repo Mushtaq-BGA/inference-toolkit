@@ -2798,7 +2798,7 @@
   "schemaVersion": 41,
   "tags": [
     "modelserving",
-    "entrag"
+    "inference-toolkit"
   ],
   "templating": {
     "list": [
@@ -2861,7 +2861,7 @@
   },
   "timepicker": {},
   "timezone": "",
-  "title": "EnterpriseAIInference / ModelServing / vLLM",
+  "title": "Intel® Inference Toolkit / Model Serving / vLLM",
   "uid": "b281712d-8bff-41ef-9f3f-71ad43c05e9d",
   "version": 1,
   "weekStart": ""

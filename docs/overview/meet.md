@@ -13,7 +13,7 @@ works against it, and no prompt or answer leaves your cluster.
 - **One command per model.** `./model-manager deploy <name>` sizes the pod, downloads the
   weights, starts the server and registers the model. A catalog (`models.yaml`) holds tested
   settings for each model; any Hugging Face model also works with `--hfid`.
-- **Engines tuned for Intel®.** Intel® Inference Microservices (IIMs, the default) run vLLM
+- **Engines tuned for Intel®.** Intel® Inference Microservices (the default) run vLLM
   with Intel-validated profiles. Upstream vLLM, OpenVINO™ Model Server, and vLLM on
   Intel® Arc™ Pro B-Series or NVIDIA GPUs are one flag away.
 - **Access control.** Keycloak tokens (JWT, the default), or LiteLLM virtual keys with

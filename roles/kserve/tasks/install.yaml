@@ -180,6 +180,10 @@
     _kserve_installed_chart: "{{ _kserve_installed }}"
     _kserve_version: "{{ _kserve_installed_version if _kserve_newer | bool else kserve_version }}"
     _kserve_target_chart: "kserve-resources-v{{ _kserve_installed_version if _kserve_newer | bool else kserve_version }}"
+    # An image bump without a chart bump must still reach a running release.
+    _kserve_values_drift: >-
+      {{ _kserve_installed | length > 0 and
+         (_kserve_release.status['values'].kserve.controller.rbacProxyImage | default('')) != kserve_rbac_proxy_image }}
   vars:
     _kserve_installed: "{{ _kserve_release.status.chart | default('') }}"
     _kserve_installed_version: "{{ _kserve_installed | regex_replace('^kserve-resources-v', '') }}"
@@ -252,7 +256,8 @@
   when: >-
     _kserve_release.status is not defined or
     _kserve_release.status is none or
-    _kserve_installed_chart != _kserve_target_chart
+    _kserve_installed_chart != _kserve_target_chart or
+    _kserve_values_drift | bool
   block:
     - name: "kserve | Render the KServe CRDs"
       kubernetes.core.helm_template:
@@ -320,6 +325,7 @@
           kserve:
             controller:
               affinity: "{{ _platform_affinity | default({}) }}"
+              rbacProxyImage: "{{ kserve_rbac_proxy_image }}"
       register: _kserve_helm_resources
       until: _kserve_helm_resources is succeeded
       retries: "{{ helm_retries | default(3) }}"
@@ -477,7 +483,11 @@
         create_namespace: true
         wait: true
         timeout: "5m0s"
-      when: _lws_check.status is not defined or _lws_check.status is none
+      # Installs it, or upgrades a release on another chart version.
+      vars:
+        _lws_installed: "{{ (_lws_check.status | default({}, true)).chart | default('') | regex_replace('^lws-v?', '') }}"
+        _lws_target: "{{ kserve_lws_version | regex_replace('^v', '') }}"
+      when: _lws_installed != _lws_target
       register: _kserve_helm_lws
       until: _kserve_helm_lws is succeeded
       retries: "{{ helm_retries | default(3) }}"

@@ -47,7 +47,7 @@
         msg: >-
           model-manager CLI or model catalog not found
           ({{ _mm_dir }}/model-manager, {{ _mm_catalog }}).
-          Check the enterprise.ai-inference extension is present.
+          Check the inference-toolkit extension is present.
       when: _mm_files.results | rejectattr('stat.exists') | list | length > 0
 
     - name: Wait for KServe to be ready

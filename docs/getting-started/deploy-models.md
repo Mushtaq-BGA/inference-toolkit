@@ -9,7 +9,7 @@ serving objects are standard Kubernetes CRDs.
 
 > [!IMPORTANT]
 > Run it from the **Toolkit Manager folder** as `./model-manager`. That wrapper runs
-> `ext/enterprise.ai-inference/model_manager/model-manager` with your environment's
+> `ext/inference-toolkit/model_manager/model-manager` with your environment's
 > settings: the cluster (`env/<env>/kubeconfig.yaml`), `global_config.yaml`,
 > `config.inference.yaml` and the catalog `models.yaml`. It works on a **running cluster**
 > that Toolkit Manager installed; see [Quick Start](../../README.md#quick-start).
@@ -24,7 +24,7 @@ is picked up automatically (as is any active virtualenv); otherwise install the 
 for the system `python3`:
 
 ```bash
-pip install -r ext/enterprise.ai-inference/model_manager/requirements.txt
+pip install -r ext/inference-toolkit/model_manager/requirements.txt
 ```
 
 ## deploy / undeploy
@@ -59,7 +59,7 @@ apply. Set `MM_FORCE_REDEPLOY=1` to force a full re-apply regardless.
 | `--hfid <hf/repo>` | Deploy any Hugging Face model directly, without a catalog entry (`--id` still works but is deprecated) |
 | `--name <name>` | Set the name to serve under (use with `--hfid`) |
 | `--as <name>` | Deploy a catalog model under a different name — run several variants at once |
-| `--server <name>` | Which engine serves the model: `iims` (default), `vllm`, `openvino`, `vllm-cuda` or `vllm-xpu` (alias: `--runtime`) |
+| `--server <name>` | Which engine serves the model: `intel-inference-microservices` (default), `vllm`, `openvino`, `vllm-cuda` or `vllm-xpu` (alias: `--runtime`) |
 | `--server-version <v>` | Which version of that engine to use — see [below](#pick-an-engine-and-version) |
 | `--cpu N` | Number of CPU cores to give the model. `--cpu auto` sizes it to a NUMA node — see [CPU auto](../configuration/catalog.md#cpu-auto) |
 | `--memory NGi` | Memory limit, e.g. `32Gi`. `--memory auto` sizes a vLLM chat or vision-language model's memory and KV cache from its config, and is the default with `--hfid` — see [Memory & KV-Cache Sizing](../reference/memory-sizing.md) |
@@ -90,12 +90,12 @@ engine. This lets you upgrade deliberately, or A/B two versions side by side.
 # Use the model's default server and version (from the catalog)
 ./model-manager deploy qwen3-0-6b --wait
 
-# Choose a specific engine version
-./model-manager deploy qwen3-0-6b --server-version 0.19.1 --wait
+# Choose an engine and a specific version (vLLM 0.28.0 is its default)
+./model-manager deploy qwen3-0-6b --server vllm --server-version 0.28.0 --wait
 
-# Run two versions at the same time, under different names
-./model-manager deploy qwen3-0-6b --server-version 0.24.0 --as qwen3-v24 --wait
-./model-manager deploy qwen3-0-6b --server-version 0.19.1 --as qwen3-v19 --wait
+# Run two versions at the same time, under different names (0.33.0 is opt-in)
+./model-manager deploy qwen3-0-6b --server vllm --server-version 0.28.0 --as qwen3-v28 --wait
+./model-manager deploy qwen3-0-6b --server vllm --server-version 0.33.0 --as qwen3-v33 --wait
 ```
 
 The catalog decides which versions a model is *allowed* to use — asking for one that

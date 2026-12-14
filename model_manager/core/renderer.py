@@ -145,9 +145,11 @@ def _env(m: Model, catalog: Catalog, cli_args: list[str], cli_env: list[str], ba
              for k, v in sorted(merged.items())]
     if m.runtime == "openvino":  # OVMS fetches inside the serving pod, so it needs proxy + token there
         items += [f"        - name: {k}\n          value: {quote(v)}" for k, v in proxy_env(catalog)]
-        if os.environ.get("HF_TOKEN"):
-            items.append("        - name: HF_TOKEN\n          valueFrom:\n            secretKeyRef:\n"
-                         "              name: hf-token\n              key: token")
+    # The IIM launcher refuses a gated model without HF_TOKEN, even with the weights on /mnt/models
+    if os.environ.get("HF_TOKEN") and (m.runtime == "openvino"
+                                       or (m.gated and m.runtime == "intel-inference-microservices")):
+        items.append("        - name: HF_TOKEN\n          valueFrom:\n            secretKeyRef:\n"
+                     "              name: hf-token\n              key: token")
     return _list(items)
 
 

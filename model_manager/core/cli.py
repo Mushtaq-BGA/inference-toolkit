@@ -16,8 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__, k8s, platform, renderer, routing, sizer
-from .config import (MM_DIR, Catalog, Model, Sizing, hf_config, hf_weight_bytes, hub_unreachable, is_uint, mm_path,
-                     pick, resolve, resolve_autoscaling, text, truthy)
+from .config import (MM_DIR, Catalog, Model, Sizing, hf_config, hf_model_info, hf_weight_bytes, hub_unreachable,
+                     is_uint, mm_path, pick, resolve, resolve_autoscaling, runtime_alias, text, truthy)
 from .download import download_weights
 from .policy import (ANN, GpuRuntime, mem_bytes, memory_gate, preflight_gate, resolve_auto_cpu, resolve_policy,
                      whole_cpus)
@@ -342,7 +342,7 @@ def _spawn_reconciler(m: Model, timeout: int) -> tuple[Path, bool]:
     model finds it running and starts none (two would race on LiteLLM deregister/register).
     Returns the log path and whether a reconciler was started.
     """
-    log = Path(os.environ.get("MM_RECONCILE_LOG_DIR") or tempfile.gettempdir()) / f"model-manager-reconcile-{m.name}.log"
+    log = _reconcile_log(m.name)
     try:  # O_NOFOLLOW: never write through a symlink planted at this predictable path
         fd = os.open(log, os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
     except OSError as e:
@@ -358,6 +358,51 @@ def _spawn_reconciler(m: Model, timeout: int) -> tuple[Path, bool]:
                           "--wait-timeout", str(timeout)], stdin=subprocess.DEVNULL, stdout=out, stderr=out,
                          start_new_session=True)
     return log, True
+
+
+def _reconcile_log(name: str) -> Path:
+    return Path(os.environ.get("MM_RECONCILE_LOG_DIR") or tempfile.gettempdir()) / f"model-manager-reconcile-{name}.log"
+
+
+def _retire_reconciler(m: Model, timeout: int = 180) -> None:
+    """Stop a reconciler of m and wait until it exits (it may be registering m): a --wait deploy or undeploy
+    takes over."""
+    log = _reconcile_log(m.name)
+    try:
+        fd = os.open(log, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except OSError:
+        return
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return
+    except BlockingIOError:  # still running: it stops once its log is gone
+        log.unlink(missing_ok=True)
+        info(f"Stopping the background reconciler of {m.name}...")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            time.sleep(1)
+            try:
+                return fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                pass
+        warn(f"The background reconciler of {m.name} is still running after {timeout}s; continuing.")
+    finally:
+        os.close(fd)
+
+
+def _iim_gated(m: Model, catalog: Catalog) -> bool:
+    """A gated repo on the IIM launcher, which then needs HF_TOKEN in its pod (the download reuses the Hub lookup)."""
+    token = os.environ.get("HF_TOKEN", "")
+    return bool(token and m.runtime == "intel-inference-microservices"
+                and pick(hf_model_info(m.model_id, catalog.https_proxy, token=token), "gated"))
+
+
+def _retired(name: str, own: os.stat_result) -> bool:
+    try:
+        st = os.stat(_reconcile_log(name))
+    except OSError:
+        return True
+    return (st.st_dev, st.st_ino) != (own.st_dev, own.st_ino)
 
 
 def _check_gpu(m: Model) -> None:
@@ -572,6 +617,7 @@ def deploy(o: Options, target: str) -> None:
     resolve_auto_cpu(policy, m, tp)
     policy.prepare(m)
     annotations, cpu = policy.annotations(m, tp)
+    m.gated = _iim_gated(m, catalog)
     manifest = renderer.manifest(m, catalog, o, annotations, cpu, cli_args)
     if o.dry_run:
         return print(manifest, end="")
@@ -633,6 +679,7 @@ def deploy(o: Options, target: str) -> None:
 
     timeout = int(o.wait_timeout or text(pick(m.rt, "wait_timeout")) or 900)  # model load + warmup is slow
     if o.wait:
+        _retire_reconciler(m)  # this deploy registers m itself
         info(f"Waiting for {m.name} to become Ready (timeout: {timeout}s)...")
         problem = _wait_ready(m, timeout)
         if not problem:
@@ -642,6 +689,7 @@ def deploy(o: Options, target: str) -> None:
     else:
         time.sleep(3)
         if workload_ready(m) == "True":
+            _retire_reconciler(m)
             on_ready(m)
         else:
             log, started = _spawn_reconciler(m, timeout)
@@ -676,10 +724,13 @@ def reconcile(o: Options, target: str) -> None:
     """Internal: run detached by a no-wait deploy (see _spawn_reconciler)."""
     _, name, namespace, kind = (o.positional + ["", "", ""])[:4]
     m, timeout = Model(name=name, namespace=namespace, kind=kind), int(o.wait_timeout or 900)
+    own = os.fstat(sys.stdout.fileno())  # its log; _retire_reconciler unlinks it
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        if _retired(name, own):
+            return None
         if workload_ready(m) == "True":
-            return on_ready(m)
+            return None if _retired(name, own) else on_ready(m)
         time.sleep(10)
     warn(f"{name} not Ready within {timeout}s — gave up before reconciling routing.")
     warn(f"  Reconcile with: ./model-manager deploy {name}")
@@ -798,6 +849,7 @@ def undeploy(o: Options, target: str) -> None:
 
 def _remove(m: Model, wait: bool, timeout: int) -> None:
     """Delete m, its chat template and routes; with `wait`, until its pods are gone."""
+    _retire_reconciler(m)
     k8s.delete(m.kind, m.name, m.namespace)
     k8s.delete("configmap", f"{m.name}-chat-template", m.namespace, quiet=True)
     routing.deregister(m)
@@ -824,13 +876,14 @@ def _catalog_server(catalog: Catalog, e: dict) -> tuple[str, str]:
     """The server and version `deploy <name>` picks with no flags, read the way _from_catalog and
     _select_image read them, and the kind it creates."""
     servers = pick(e, "servers", {}) if isinstance(pick(e, "servers", {}), dict) else {}
+    servers = {runtime_alias(k): v for k, v in servers.items()}
     if servers:
-        server = text(pick(e, "default_server")) or min(servers, default="")
+        server = runtime_alias(text(pick(e, "default_server"))) or min(servers, default="")
         entry = pick(servers, server, {})
         declared = [text(v) for v in pick(entry, "versions", [])] if isinstance(entry, dict) else []
         version = text(pick(entry, "default", declared[0] if declared else ""))
     else:
-        server, version = text(pick(e, "runtime")) or catalog.runtime, text(pick(e, "server_version"))
+        server, version = runtime_alias(text(pick(e, "runtime"))) or catalog.runtime, text(pick(e, "server_version"))
     rt = catalog.runtime_config(server, required=False) if server else {}
     versions = rt.get("versions")
     if not version and isinstance(versions, dict):  # the runtime's default, else its lowest version

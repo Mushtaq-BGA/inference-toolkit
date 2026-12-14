@@ -72,7 +72,7 @@ Get a token. The helper script finds the gateway, reads the Keycloak client secr
 the cluster, and asks Keycloak for a JWT:
 
 ```bash
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh
 # Exports: TOKEN, GATEWAY_IP, GATEWAY_DOMAIN, GATEWAY_URL (includes /inference in path mode)
 ```
 

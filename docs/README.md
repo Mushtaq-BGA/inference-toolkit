@@ -67,7 +67,7 @@ Edit the YAML under `env/<name>/` and re-run `install inference`.
 | Guide | What it covers |
 |---|---|
 | [Model catalog](configuration/catalog.md) | The `models.yaml` catalog: every field, and auto-deploy at install time |
-| [Runtimes](configuration/runtimes.md) | Intel® Inference Microservices (IIMs), vLLM (CPU, NVIDIA and Intel® Arc™ GPUs) and OpenVINO: versions, images and per-workload defaults |
+| [Runtimes](configuration/runtimes.md) | Intel® Inference Microservices, vLLM (CPU, NVIDIA and Intel® Arc™ GPUs) and OpenVINO: versions, images and per-workload defaults |
 | [Configuration](configuration/configuration.md) | Every option in `config.yaml`, plus the `MM_*` environment variables |
 | [Guardrails](configuration/guardrails.md) | Content-safety screening of LiteLLM requests with a guard model (Qwen3Guard) |
 | [Hybrid router](configuration/hybrid-router.md) | Complexity-tier and bandit routing behind one virtual model in LiteLLM |

@@ -202,10 +202,6 @@
 
 # -- Optional: Deploy default models --
 
-- name: "llm_services | Set inference extension directory"
-  set_fact:
-    inference_extension_dir: "{{ playbook_dir }}/../ext/enterprise.ai-inference"
-
 # Read by the Headlamp Models page. Allow-listed fields only, as JSON. access.json
 # is the public API every model is served on (picked by "model" in the body) and
 # its credential type, from the same values model-manager prints after a deploy.

@@ -76,7 +76,7 @@ Step-by-step packet detail, including a verified network trace, is in
 
 ## Integration with Toolkit Manager
 
-Toolkit Manager clones this repo to `ext/enterprise.ai-inference/` when you run
+Toolkit Manager clones this repo to `ext/inference-toolkit/` when you run
 `./toolkit_manager.sh init inference` — the repo and branch are set in the Toolkit Manager
 repo's `configs/repos/repos.inference.yaml` — and installs and operates it:
 
@@ -89,7 +89,7 @@ toolkit-manager/
 ├── env/<env>/config.inference.yaml  # inference settings (auth_type, …), seeded from config.yaml
 ├── env/<env>/models.yaml            # per-environment model catalog (seeded by `init`)
 └── ext/
-    └── enterprise.ai-inference/  # ← this repo
+    └── inference-toolkit/  # ← this repo
         ├── components.yaml       # component registry, merged into the core registry
         ├── config.yaml           # seed for env/<env>/config.inference.yaml
         ├── roles/                # discovered via roles_path
@@ -113,7 +113,7 @@ deploy:
 
 | Runtime | Object | Routing |
 |---|---|---|
-| Intel® Inference Microservices (`iims`, the default) | `LLMInferenceService` | `epp` — EPP endpoint picker; `direct` for embedding and rerank models |
+| Intel® Inference Microservices (`intel-inference-microservices`, the default) | `LLMInferenceService` | `epp` — EPP endpoint picker; `direct` for embedding and rerank models |
 | vLLM (`vllm`) | `LLMInferenceService` | `epp` — EPP endpoint picker; `direct` for embedding and rerank models |
 | OpenVINO (`openvino`) | `LLMInferenceService` | `epp` — EPP endpoint picker; `direct` for embedding and rerank models |
 | vLLM on NVIDIA GPUs (`vllm-cuda`) | `LLMInferenceService` | `epp` — EPP endpoint picker; `direct` for embedding and rerank models |

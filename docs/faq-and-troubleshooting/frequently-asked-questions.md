@@ -9,7 +9,7 @@ Short answers with links to the detail. Something failing? See
 
 ### Do I install this repository myself?
 
-No. Toolkit Manager clones it into `ext/enterprise.ai-inference/` with
+No. Toolkit Manager clones it into `ext/inference-toolkit/` with
 `./toolkit_manager.sh init inference` and installs it with `install inference`. See
 [Quickstart](../getting-started/quickstart.md).
 
@@ -26,7 +26,7 @@ The catalog in `env/<env>/models.yaml` lists tested models with their settings, 
 
 ### Which engine serves a model?
 
-Intel® Inference Microservices (IIMs) by default. A catalog entry, or `--server vllm`,
+Intel® Inference Microservices by default. A catalog entry, or `--server vllm`,
 `openvino`, `vllm-cuda` or `vllm-xpu` at deploy time, picks another. See
 [Runtimes](../configuration/runtimes.md).
 

@@ -23,10 +23,10 @@ models:              # 2. The models you can deploy — one entry per model
   model_id: Qwen/Qwen3-0.6B     # the Hugging Face repo to pull
   category: llm                 # workload type → sensible CPU/memory/flags
   servers:                      # which engine + versions this model may use
-    vllm: { versions: ["0.24.0", "0.19.1"], default: "0.24.0" }
+    vllm: { versions: ["0.33.0", "0.28.0"], default: "0.28.0" }
 
 runtimes:            # 3. The engines themselves — images, versions, shared settings
-  iims: { ... }
+  intel-inference-microservices: { ... }
   vllm: { ... }
   vllm-cuda: { ... }
   vllm-xpu: { ... }
@@ -53,7 +53,7 @@ Applied to every model that doesn't override them.
 | Field | Default | Meaning |
 |---|---|---|
 | `namespace` | `llm-inference` | Target namespace for deployments |
-| `runtime` | `iims` | Engine used when a model omits one. See [Runtimes](runtimes.md) |
+| `runtime` | `intel-inference-microservices` | Engine used when a model omits one. See [Runtimes](runtimes.md) |
 | `replicas` | `1` | Replica count |
 | `require_amx` | `true` | Only schedule CPU model pods on nodes with Intel® AMX. Relies on the NFD labels; NFD comes from the core platform layer's `node_feature_discovery`. GPU models ignore it, and a catalog without the line counts as `false` |
 
@@ -149,7 +149,7 @@ Two equivalent forms, depending on how much control you want:
   model_id: Qwen/Qwen3-0.6B
   category: llm
   servers:
-    vllm: { versions: ["0.24.0", "0.19.1"], default: "0.24.0" }
+    vllm: { versions: ["0.33.0", "0.28.0"], default: "0.28.0" }
   default_server: vllm
 
 # Shorthand: one server, optionally pinned to a version — no allow-list
@@ -157,7 +157,7 @@ Two equivalent forms, depending on how much control you want:
   model_id: casperhansen/llama-3-8b-instruct-awq
   category: llm
   runtime: vllm
-  server_version: "0.24.0"
+  server_version: "0.28.0"
 ```
 
 With the `servers:` form, a deploy that asks for a version *not* in the list is

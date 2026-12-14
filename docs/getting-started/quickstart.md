@@ -56,7 +56,7 @@ To deploy models during the install instead, see
 With `auth_type: jwt`:
 
 ```bash
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh   # sets TOKEN, GATEWAY_IP, GATEWAY_DOMAIN, GATEWAY_URL
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh   # sets TOKEN, GATEWAY_IP, GATEWAY_DOMAIN, GATEWAY_URL
 curl -s --noproxy '*' --cacert env/local/logs/toolkit-manager-ca.crt \
   --resolve "$GATEWAY_DOMAIN:443:$GATEWAY_IP" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \

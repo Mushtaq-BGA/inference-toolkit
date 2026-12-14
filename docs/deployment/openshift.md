@@ -96,7 +96,7 @@ only when the `*.apps` hostnames don't resolve from your machine.
 # The token script reads the client secret from the cluster and finds the router
 # itself (MM_GATEWAY_IP overrides it). It exports TOKEN and GATEWAY_IP, which is
 # empty when the *.apps DNS is all there is: then --resolve is left out.
-source ./ext/enterprise.ai-inference/model_manager/scripts/get-keycloak-token.sh
+source ./ext/inference-toolkit/model_manager/scripts/get-keycloak-token.sh
 
 H=inference.<domain>
 curl -s --noproxy '*' --cacert env/ocp/logs/toolkit-manager-ca.crt \

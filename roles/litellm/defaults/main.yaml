@@ -20,7 +20,7 @@
 # for GHSA-7hp6-4w63-5g45; >= v1.85.0 for the 2026 Host-header, MCP OAuth and
 # /sso/debug advisories.
 litellm_image_repository: "ghcr.io/berriai/litellm-non_root"
-litellm_version: "v1.105.1"
+litellm_version: "v1.105.7"
 litellm_run_as_user: 65534
 litellm_namespace: "litellm"
 litellm_num_workers: 2
@@ -34,7 +34,7 @@ litellm_valkey_tag: "9.1.2-alpine"              # valkey/valkey (official upstre
 litellm_reconcile: false
 
 # Publish LiteLLM on the platform gateway.
-# Foreign var (canonical owner: enterprise-ai-solutions gateway component flag;
+# Foreign var (canonical owner: toolkit-manager gateway component flag;
 # envoy_gateway_enabled is its alias).
 litellm_gateway_publish: "{{ gateway_enabled | default(envoy_gateway_enabled | default(true)) | bool }}"
 litellm_hostname: "litellm.{{ base_domain_name | default('inteltoolkits.ai') }}"
@@ -98,7 +98,7 @@ litellm_rate_limit_client_header: "x-forwarded-for"
 # Request timeout on the API route. A route-level policy (the rate limit above)
 # replaces the gateway-wide default timeout, so the route states its own, or
 # Envoy's 15s default cuts long generations off (504).
-# Foreign var (canonical owner: enterprise-ai-solutions gateway role).
+# Foreign var (canonical owner: toolkit-manager gateway role).
 litellm_route_timeout: "{{ gateway_request_timeout | default('600s') }}"
 
 # PostgreSQL — stores virtual keys, spend logs, team/org data

@@ -24,7 +24,7 @@ langfuse_clickhouse_operator_chart: "oci://ghcr.io/clickhouse/clickhouse-operato
 langfuse_clickhouse_operator_version: "0.0.8"
 langfuse_clickhouse_operator_namespace: "clickhouse-operator-system"
 # Publish Langfuse on the platform gateway.
-# Foreign var (canonical owner: enterprise-ai-solutions gateway component flag;
+# Foreign var (canonical owner: toolkit-manager gateway component flag;
 # envoy_gateway_enabled is its alias).
 langfuse_gateway_publish: "{{ gateway_enabled | default(envoy_gateway_enabled | default(true)) | bool }}"
 langfuse_namespace: "langfuse"

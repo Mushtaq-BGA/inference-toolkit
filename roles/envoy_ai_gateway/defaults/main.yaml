@@ -3,6 +3,8 @@
 # the version follows the platform controller (closest older minor when newer
 # than listed); set envoy_ai_gateway_version to pin one.
 envoy_ai_gateway_versions:
+  # 1.3.0: one EPP filter per pool; 1.2.1 adds one per route match (chatbot-toolkit#206).
+  "1.10": "1.3.0"
   "1.9": "1.2.1"
   "1.8": "1.1.0"
   "1.7": "0.6.0"

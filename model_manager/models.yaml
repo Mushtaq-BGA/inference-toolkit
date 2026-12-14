@@ -5,7 +5,7 @@
 
 defaults:
   namespace: llm-inference
-  runtime: iims
+  runtime: intel-inference-microservices
   replicas: 1
   require_amx: true
 
@@ -134,30 +134,6 @@ models:
     args: [ --enable-auto-tool-choice, --tool-call-parser, gemma4 ]
     env: { VLLM_CPU_SGL_KERNEL: "0" }  # its vision tower feeds the AMX SGL kernel a 3D tensor (vllm runtime sets 1)
 
-  - name: whisper-small                # speech-to-text (/v1/audio/transcriptions)
-    model_id: openai/whisper-small
-    category: llm
-    runtime: vllm
-    server_version: "0.28.0"
-    cpu: auto
-    memory: 24Gi
-    # Encoder-decoder: prefix caching kills the engine on the first request (no cross-attention caching).
-    args: [ --dtype, float32, --enforce-eager, --no-enable-prefix-caching, --tensor-parallel-size, "1" ]
-    env:
-      VLLM_RPC_TIMEOUT: "100000"
-      VLLM_ALLOW_LONG_MAX_MODEL_LEN: "1"
-      VLLM_ENGINE_ITERATION_TIMEOUT_S: "120"
-      TRITON_CACHE_DIR: "/tmp/.triton"
-      USER: "vllm"
-      VLLM_CPU_KVCACHE_SPACE: "10"
-      VLLM_CPU_NUM_OF_RESERVED_CPU: "0"
-      HF_HUB_DISABLE_XET: "1"
-      VLLM_CPU_SGL_KERNEL: "1"
-      TORCHDYNAMO_DISABLE: "1"
-      TORCH_INDUCTOR_CACHE_DIR: "/tmp/torchinductor_cache"
-      XDG_CACHE_HOME: "/tmp/.cache"
-      HF_HOME: "/tmp/huggingface"
-
   # Backs the LiteLLM guardrail, which is fail-closed: an OOM here blocks every request.
   - name: qwen3guard
     model_id: Qwen/Qwen3Guard-Gen-0.6B
@@ -211,11 +187,11 @@ models:
       VLLM_CPU_SGL_KERNEL: "1"
       TORCHDYNAMO_DISABLE: "1"
 
-  # Intel Inference Microservices catalog: per-model images. Llama repos are gated (HF_TOKEN).
+  # Intel® Inference Microservices catalog: per-model images. Llama repos are gated (HF_TOKEN).
   - name: iim-qwen3-4b
     model_id: Qwen/Qwen3-4B
     category: llm
-    image: docker.io/intel/inference-xeon-qwen-qwen3-4b:0.1.0
+    image: docker.io/intel/inference-xeon-qwen-qwen3-4b:0.2.0
     cpu: auto
     memory: 32Gi
     args: [ --enable-auto-tool-choice, --tool-call-parser, hermes ]
@@ -223,7 +199,7 @@ models:
   - name: iim-qwen3-8b
     model_id: Qwen/Qwen3-8B
     category: llm
-    image: docker.io/intel/inference-xeon-qwen-qwen3-8b:0.1.0
+    image: docker.io/intel/inference-xeon-qwen-qwen3-8b:0.2.0
     cpu: auto
     memory: 48Gi
     args: [ --enable-auto-tool-choice, --tool-call-parser, hermes ]
@@ -231,7 +207,7 @@ models:
   - name: iim-qwen3-30b-a3b
     model_id: Qwen/Qwen3-30B-A3B
     category: llm
-    image: docker.io/intel/inference-xeon-qwen-qwen3-30b-a3b:0.1.0
+    image: docker.io/intel/inference-xeon-qwen-qwen3-30b-a3b:0.2.0
     cpu: auto
     memory: 96Gi
     args: [ --enable-auto-tool-choice, --tool-call-parser, hermes ]
@@ -239,7 +215,7 @@ models:
   - name: llama-3-1-8b
     model_id: meta-llama/Llama-3.1-8B-Instruct
     category: llm
-    image: docker.io/intel/inference-xeon-meta-llama-llama-3.1-8b-instruct:0.1.0
+    image: docker.io/intel/inference-xeon-meta-llama-llama-3.1-8b-instruct:0.2.0
     cpu: auto
     memory: 40Gi
     args: [ --enable-auto-tool-choice, --tool-call-parser, llama3_json ]
@@ -247,7 +223,7 @@ models:
   - name: llama-3-2-3b
     model_id: meta-llama/Llama-3.2-3B-Instruct
     category: llm
-    image: docker.io/intel/inference-xeon-meta-llama-llama-3.2-3b-instruct:0.1.0
+    image: docker.io/intel/inference-xeon-meta-llama-llama-3.2-3b-instruct:0.2.0
     cpu: auto
     memory: 32Gi
     args: [ --enable-auto-tool-choice, --tool-call-parser, llama3_json ]
@@ -255,21 +231,21 @@ models:
   - name: iim-granite-3-2-2b
     model_id: ibm-granite/granite-3.2-2b-instruct
     category: llm
-    image: docker.io/intel/inference-xeon-ibm-granite-granite-3.2-2b-instruct:0.1.0
+    image: docker.io/intel/inference-xeon-ibm-granite-granite-3.2-2b-instruct:0.2.0
     cpu: auto
     memory: 32Gi
 
   - name: iim-phi-4-reasoning
     model_id: microsoft/Phi-4-reasoning
     category: llm
-    image: docker.io/intel/inference-xeon-microsoft-phi-4-reasoning:0.1.0
+    image: docker.io/intel/inference-xeon-microsoft-phi-4-reasoning:0.2.0
     cpu: auto
     memory: 56Gi
 
   - name: iim-mistral-7b-v0-2
     model_id: mistralai/Mistral-7B-Instruct-v0.2
     category: llm
-    image: docker.io/intel/inference-xeon-mistralai-mistral-7b-instruct-v0.2:0.1.0
+    image: docker.io/intel/inference-xeon-mistralai-mistral-7b-instruct-v0.2:0.2.0
     cpu: auto
     memory: 40Gi
 
@@ -277,14 +253,14 @@ models:
   - name: iim-gemma-4-e4b
     model_id: google/gemma-4-E4B-it
     category: vlm
-    image: docker.io/intel/inference-xeon-google-gemma-4-e4b-it:0.1.0
+    image: docker.io/intel/inference-xeon-google-gemma-4-e4b-it:0.2.0
     cpu: auto
     memory: 56Gi
 
   - name: iim-qwen3-vl-30b-a3b
     model_id: Qwen/Qwen3-VL-30B-A3B-Instruct
     category: vlm
-    image: docker.io/intel/inference-xeon-qwen-qwen3-vl-30b-a3b-instruct:0.1.0
+    image: docker.io/intel/inference-xeon-qwen-qwen3-vl-30b-a3b-instruct:0.2.0
     cpu: auto
     memory: 96Gi
 
@@ -374,9 +350,9 @@ models:
 
 runtimes:
 
-  # IIM launcher (python -m inference_runtime.cli serve); plumbing in runtimes/iims.
-  iims:
-    image: "docker.io/intel/inference-xeon-base:0.1.0"   # models without their own IIM image
+  # Intel® Inference Microservices launcher (python -m inference_runtime.cli serve); plumbing in runtimes/intel-inference-microservices.
+  intel-inference-microservices:
+    image: "docker.io/intel/inference-xeon-base:0.2.0"   # models without their own Intel® Inference Microservices image
     categories:
       llm:
         args: [ --max-model-len, auto ]
@@ -405,9 +381,8 @@ runtimes:
       KMP_BLOCKTIME: "1"
     versions:
       "0.33.0": { image: "docker.io/vllm/vllm-openai-cpu:v0.33.0" }   # opt-in; not validated with the category args
-      "0.24.0": { image: "docker.io/vllm/vllm-openai-cpu:v0.24.0" }
       "0.28.0": { image: "docker.io/vllm/vllm-openai-cpu:v0.28.0" }
-      "0.19.1":
+      "0.19.1":   # compatibility only: vLLM advisories fixed in 0.31+
         image: "docker.io/vllm/vllm-openai-cpu:v0.19.1"
         env: { VLLM_USE_V1: "1" }
         args: [ --max-num-seqs, "256" ]

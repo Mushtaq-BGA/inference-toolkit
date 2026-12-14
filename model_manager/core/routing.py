@@ -237,8 +237,12 @@ def litellm_register(m: Model) -> None:
         payload["model_info"] = {"mode": mode}
     info(f"Registering {m.name} with LiteLLM (api_base={url})")
     for attempt in (1, 2, 3):  # the proxy may still be rolling out when the model turns Ready
-        if _litellm("POST", f"{base}/model/new", payload) is not None and _litellm_ids(m.name, base):
-            return ok("Registered with LiteLLM")
+        if _litellm("POST", f"{base}/model/new", payload) is not None:
+            for _ in range(6):  # another proxy worker may list it a little later: re-read, never add it twice
+                if _litellm_ids(m.name, base):
+                    return ok("Registered with LiteLLM")
+                time.sleep(5)
+            return warn(f"Registered {m.name} with LiteLLM, but /model/info does not list it yet.")
         if attempt < 3:
             warn(f"LiteLLM registration attempt {attempt} failed — retrying")
             time.sleep(attempt * 5)
