@@ -216,6 +216,10 @@ _litellm_guard_hosts: >-
   {{ ([u.hostname] + ([u.hostname ~ ':' ~ u.port] if u.port else []))
      if guardrails_enabled | bool else [] }}
 
+# Model fallbacks: when a model group has no healthy deployment, LiteLLM tries these
+# in order, e.g. [{"hybrid-router": ["qwen3-30b-a3b"]}, {"qwen3-4b": ["qwen3-30b-a3b"]}].
+litellm_router_fallbacks: []
+
 # --- Hybrid Router (optional) ---
 # A LiteLLM custom router (monkey-patches litellm.router to add an
 # `auto_router/hybrid_router` prefix) that classifies prompt complexity and uses

@@ -506,7 +506,8 @@
             router_settings: >-
               {{ (_litellm_hybrid_router_settings if _litellm_hybrid_router_settings
                   else {'routing_strategy': 'simple-shuffle'})
-                 | combine({'num_retries': 0}) }}
+                 | combine({'num_retries': 0})
+                 | combine({'fallbacks': litellm_router_fallbacks} if litellm_router_fallbacks | length > 0 else {}) }}
           # Response cache. Keeps the Bitnami valkey subchart wiring (Service
           # name, wait logic) but runs the official upstream valkey/valkey image
           # instead of the deprecated bitnamilegacy/valkey. The Bitnami

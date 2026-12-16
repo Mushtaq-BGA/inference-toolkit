@@ -74,3 +74,5 @@ llm_services_deploy_models: false             # true: deploy catalog models mark
 # hybrid_router_tier_candidates:
 #   SIMPLE: [qwen3-4b]
 #   COMPLEX: [qwen3-coder-30b]
+# litellm_router_fallbacks:                    # when a model has no healthy deployment
+#   - {"hybrid-router": [qwen3-30b-a3b, qwen3-4b]}
