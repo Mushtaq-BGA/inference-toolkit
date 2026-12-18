@@ -33,6 +33,10 @@ mm_kubelet_threads_per_core: ""
 
 llm_services_namespace: "llm-inference"
 
+# EPP (llm-d scheduler) config per LLMInferenceService: "" = model-manager's load-aware default
+# (model_manager/templates/epp-config.yaml), "kserve" = KServe's built-in, or an EndpointPickerConfig dict.
+llm_services_epp_config: ""
+
 # =============================================================================
 # Model storage PVC
 # =============================================================================

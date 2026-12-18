@@ -26,7 +26,9 @@ spec:
         - name: ai-gateway
           namespace: llm-inference
     route: {}
-    scheduler: {}
+    scheduler:
+      config:
+        inline: {"apiVersion":"llm-d.ai/v1alpha1","kind":"EndpointPickerConfig","plugins":[{"type":"single-profile-handler"},{"type":"approx-prefix-cache-producer"},{"type":"inflight-load-producer"},{"type":"active-request-scorer"},{"type":"prefix-cache-scorer"},{"type":"kv-cache-utilization-scorer"},{"type":"max-score-picker"}],"schedulingProfiles":[{"name":"default","plugins":[{"pluginRef":"active-request-scorer","weight":3},{"pluginRef":"prefix-cache-scorer","weight":1},{"pluginRef":"kv-cache-utilization-scorer","weight":1},{"pluginRef":"max-score-picker"}]}]}
   template:
     containers:
       - name: main

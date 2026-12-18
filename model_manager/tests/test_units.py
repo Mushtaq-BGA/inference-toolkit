@@ -804,6 +804,23 @@ def _render(monkeypatch, *argv, catalog=None, gated=False):
     return m, yaml.safe_load(renderer.manifest(m, cat, o, {}, m.cpu, []))
 
 
+@pytest.mark.parametrize("value, want", [
+    ("kserve", {}),  # KServe's built-in config
+    ('{"apiVersion":"llm-d.ai/v1alpha1","kind":"EndpointPickerConfig","plugins":[]}',
+     {"config": {"inline": {"apiVersion": "llm-d.ai/v1alpha1", "kind": "EndpointPickerConfig", "plugins": []}}}),
+])
+def test_epp_config_env_overrides_the_default(monkeypatch, value, want):
+    monkeypatch.setenv("MM_EPP_CONFIG", value)
+    assert _render(monkeypatch, "qwen3-0-6b")[1]["spec"]["router"]["scheduler"] == want
+
+
+def test_epp_config_default_spreads_by_in_flight_requests(monkeypatch):
+    monkeypatch.delenv("MM_EPP_CONFIG", raising=False)
+    inline = _render(monkeypatch, "qwen3-0-6b")[1]["spec"]["router"]["scheduler"]["config"]["inline"]
+    weights = {p["pluginRef"]: p.get("weight") for p in inline["schedulingProfiles"][0]["plugins"]}
+    assert weights["active-request-scorer"] > weights["prefix-cache-scorer"]
+
+
 def test_autoscaling_renders_keda_scaling_instead_of_replicas(monkeypatch):
     monkeypatch.setenv("MM_PROMETHEUS_URL", "http://prom:9090")
     m, doc = _render(monkeypatch, "qwen3-0-6b", "--max-replicas", "3", "--scale-target", "4")
@@ -995,7 +1012,7 @@ def test_ovms_renders_an_llmisvc_with_its_own_container(monkeypatch):
     m, doc = _render(monkeypatch, "qwen3-5-2b-ovms")
     main = _main(doc)
     assert doc["kind"] == "LLMInferenceService" and m.routing == "epp" and doc["spec"]["replicas"] == 1
-    assert doc["spec"]["router"]["scheduler"] == {}  # KServe's scheduler routes each request
+    assert doc["spec"]["router"]["scheduler"]["config"]["inline"]["kind"] == "EndpointPickerConfig"  # load-aware EPP default
     assert main["image"] == "openvino/model_server:2026.4.1" and main["command"] == ["/ovms/bin/ovms"]
     assert main["args"][:7] == ["--config_path", "/mnt/models/config_all.json", "--rest_port", "8000", "--port",
                                 "9000", "--metrics_enable"]

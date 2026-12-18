@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from . import platform
-from .config import Catalog, Model, gateway_ref, mm_path, pick, text
+from .config import Catalog, Model, env, gateway_ref, load_yaml, mm_path, pick, text
 from .sizer import arg_value
 from .ui import abort, warn
 
@@ -263,6 +263,21 @@ def _engine(m: Model) -> dict:
             "STARTUP_TIMEOUT": f"\n          timeoutSeconds: {text(pick(c, 'startup_timeout'))}" if pick(c, "startup_timeout") else ""}
 
 
+def _scheduler() -> str:
+    """spec.router.scheduler: MM_EPP_CONFIG (an EndpointPickerConfig as JSON), "kserve" for KServe's built-in
+    config, else templates/epp-config.yaml (not on OpenShift AI, whose router image version we do not pin)."""
+    value = env("MM_EPP_CONFIG", "").strip()
+    if value == "kserve" or (not value and platform.is_openshift()):
+        return " {}"
+    try:
+        config = json.loads(value) if value else load_yaml(template("epp-config.yaml"))
+    except json.JSONDecodeError as e:
+        abort(f"Invalid MM_EPP_CONFIG: {e}")
+    if not isinstance(config, dict) or config.get("kind") != "EndpointPickerConfig":
+        abort("Invalid EPP config: expected an EndpointPickerConfig object.")
+    return "\n      config:\n        inline: " + json.dumps(config, separators=(",", ":"), ensure_ascii=False)
+
+
 def manifest(m: Model, catalog: Catalog, o, annotations: dict, cpu: str, cli_args: list[str]) -> str:
     """The LLMInferenceService / InferenceService for m. cli_args already carries any --tp injection."""
     args = engine_args(m) + (["--max-model-len", m.max_model_len] if m.max_model_len else [])
@@ -303,7 +318,7 @@ def manifest(m: Model, catalog: Catalog, o, annotations: dict, cpu: str, cli_arg
             template("llm-inference-service.yaml"), **common, **_engine(m), IMAGE=m.image,
             SIZING_ANNOTATIONS="".join(["\n  annotations:"] * bool(m.sizing)
                                        + [f"\n    {k}: {quote(v)}" for k, v in m.sizing.items()]),
-            SCALING=_llmisvc_replicas(m),
+            SCALING=_llmisvc_replicas(m), SCHEDULER=_scheduler(),
             GATEWAY_NAME=gateway, GATEWAY_NAMESPACE=gateway_ns, CHAT_TEMPLATE_MOUNT=mounts,
             CHAT_TEMPLATE_VOLUME=volumes, SUPPLEMENTAL_GROUPS=device_groups(m), GPU_RESOURCE=gpu_limit, TOLERATIONS=tolerations, CPU_LIMIT=cpu_limit))
     if m.kind == "InferenceService":
