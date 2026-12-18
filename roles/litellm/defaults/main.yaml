@@ -191,6 +191,8 @@ _litellm_langfuse: "{{ langfuse_enabled | default(true) | bool }}"
 # where LiteLLM is the only way to the models.
 guardrails_enabled: "{{ (auth_type | default('jwt')) == 'litellm_vkey' }}"
 guardrail_name: "content_safety"
+# false = opt-in: only requests that send guardrails: ["content_safety"] are screened.
+guardrail_default_on: true
 # The gateway/vLLM served model name (catalog id), NOT the HF repo — the endpoint
 # rejects the repo id (Qwen/Qwen3Guard-Gen-0.6B) with a 404.
 guardrail_model: "qwen3guard"

@@ -63,7 +63,7 @@
         litellm_params:
           guardrail: custom_code
           mode: pre_call
-          default_on: true
+          default_on: "{{ guardrail_default_on | bool }}"
           custom_code: "{{ _litellm_gr_code }}"
         guardrail_info:
           description: "Qwen3Guard content-safety screening (pre_call, fail-closed)"
@@ -89,6 +89,6 @@
 - name: "litellm | guardrail | Registration result"
   ansible.builtin.debug:
     msg:
-      - "Guardrail '{{ guardrail_name }}' registered with LiteLLM (mode=pre_call, default_on=true)"
+      - "Guardrail '{{ guardrail_name }}' registered with LiteLLM (mode=pre_call, default_on={{ guardrail_default_on | bool }})"
       - "Guard model: {{ guardrail_model }} @ {{ guard_service_url }}"
       - "{{ _litellm_gr_reg.stdout_lines | default([]) }}"
