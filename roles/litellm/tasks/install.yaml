@@ -634,6 +634,22 @@
         namespace: "{{ litellm_namespace }}"
       when: not hybrid_router_enabled | bool
 
+    # Helm drops the Langfuse envFrom; without LANGFUSE_HOST the callback defaults to cloud.langfuse.com.
+    - name: "litellm | Look up the Langfuse keys"
+      kubernetes.core.k8s_info:
+        kind: Secret
+        name: langfuse-api-keys
+        namespace: "{{ litellm_namespace }}"
+      register: _litellm_lf_keys
+      no_log: true
+
+    - name: "litellm | Re-wire Langfuse tracing after the upgrade"
+      ansible.builtin.include_role:
+        name: langfuse
+        tasks_from: litellm_wiring.yaml
+      vars:
+        _lf_wire: "{{ _litellm_langfuse | bool and _litellm_lf_keys.resources | length > 0 }}"
+
 # Values apply on a fresh install only: an existing release keeps its sign-in.
 - name: "litellm | Read the deployment"
   kubernetes.core.k8s_info:
