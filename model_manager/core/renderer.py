@@ -252,13 +252,24 @@ def _fill(value: Any, m: Model) -> str:
     return text(value).replace("$model", m.name)
 
 
+def omp_guard(m: Model) -> str:
+    """The main container's postStart hook that starts core/omp_guard.py; vLLM on CPU only (GPU and OVMS skip it)."""
+    if m.gpu or not m.serves_vllm:
+        return ""
+    source = (Path(__file__).parent / "omp_guard.py").read_text(encoding="utf-8")
+    # `|| true`: a failed postStart hook kills the container, the guard must never do that.
+    command = ["sh", "-c", 'python3 -I -S -c "$0" || true', source]
+    return ("        lifecycle:\n          postStart:\n            exec:\n"
+            f"              command: {json.dumps(command)}\n")
+
+
 def _engine(m: Model) -> dict:
     """Command, probe paths and user of the main container: the runtime's own, or KServe's vLLM defaults."""
     c = m.container
     command = [_fill(a, m) for a in pick(c, "command", [])]
     return {"COMMAND": f"        command: {json.dumps(command)}\n" if command else "",
             "READY_PATH": _fill(pick(c, "ready_path", "/health"), m),
-            "LIVE_PATH": _fill(pick(c, "live_path", "/health"), m), "RUN_AS": m.run_as_user,
+            "LIVE_PATH": _fill(pick(c, "live_path", "/health"), m), "RUN_AS": m.run_as_user, "OMP_GUARD": omp_guard(m),
             "STARTUP_FAILURES": text(pick(c, "startup_failures", 120)), "STARTUP_PERIOD": text(pick(c, "startup_period", 10)),
             "STARTUP_TIMEOUT": f"\n          timeoutSeconds: {text(pick(c, 'startup_timeout'))}" if pick(c, "startup_timeout") else ""}
 
